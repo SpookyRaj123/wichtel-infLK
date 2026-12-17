@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>🎄 Wichtel-Jagd</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(ellipse at top, #1d3b2a 0%, #0c1a12 70%);
+    color: #f4efe6; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  main { position: relative; z-index: 1; height: 100%; display: flex; align-items: center; justify-content: center; padding: 12px; }
+  .col {
+    width: min(420px, 100%, calc((100vh - 170px) * 0.75));
+    width: min(420px, 100%, calc((100dvh - 170px) * 0.75));
+  }
+  #hud { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; margin-bottom: 8px; font-size: 1rem; }
+  #hud .best { font-size: .8rem; color: #b8b0a2; font-weight: 500; }
+  #gameWrap { position: relative; }
+  canvas#game {
+    width: 100%; aspect-ratio: 3/4; display: block; border-radius: 14px;
+    background: linear-gradient(#10261a, #0b1a12); border: 1px solid rgba(255,255,255,0.12); touch-action: none;
+  }
+  #overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(5,15,10,0.62); border-radius: 14px; padding: 14px;
+  }
+  #overlay.hidden { display: none; }
+  #overlay { overflow-y: auto; }
+  .code {
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.15rem; background: #fff; color: #111;
+    padding: 12px 8px; border-radius: 12px; margin: 12px 0 4px; word-break: break-all; user-select: all; -webkit-user-select: all; font-weight: 700;
+  }
+  input {
+    width: 100%; padding: 12px; font-size: 1.15rem; border-radius: 12px; border: 2px solid rgba(255,255,255,0.2);
+    background: rgba(0,0,0,0.3); color: #fff; text-align: center; outline: none; margin-top: 10px;
+    font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase;
+  }
+  input:focus { border-color: #e8b04a; }
+  .msg { min-height: 1.3em; margin-top: 8px; font-weight: 600; font-size: .95rem; }
+  .bad { color: #ff7b6b; }
+  .shake { animation: shake .35s; }
+  @keyframes shake { 20%,60% { transform: translateX(-8px); } 40%,80% { transform: translateX(8px); } }
+  button.ghost { background: transparent; border: 1px solid rgba(255,255,255,0.25); font-weight: 500; font-size: .95rem; padding: 10px; }
+  .hidden { display: none !important; }
+  .card {
+    width: 100%; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 16px; padding: 20px 16px; text-align: center; backdrop-filter: blur(6px);
+  }
+  .card .icon { font-size: 2.6rem; }
+  h1 { margin: 4px 0 6px; font-size: 1.5rem; }
+  p { line-height: 1.45; margin: 8px 0; color: #ddd6c8; font-size: .95rem; }
+  .small { font-size: .8rem; color: #b8b0a2; }
+  button {
+    margin-top: 12px; width: 100%; padding: 13px; font-size: 1.05rem; font-weight: 700; border: none; border-radius: 12px;
+    background: #c0392b; color: #fff; cursor: pointer; transition: transform .1s;
+  }
+  button:active { transform: scale(.96); }
+  #pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  #pad button {
+    margin: 0; padding: 12px 0; font-size: 1.3rem; background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.22); touch-action: none;
+  }
+  @media (hover: hover) and (pointer: fine) { #pad { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <div class="col">
+    <div id="hud"><span id="score">🍪 0</span><span class="best" id="best"></span><span id="lives"></span></div>
+    <div id="gameWrap">
+      <canvas id="game"></canvas>
+      <div id="overlay">
+        <div class="card">
+          <div class="icon" id="ovIcon">🧝🎄⛄</div>
+          <h1 id="ovTitle">Wichtel-Jagd</h1>
+          <p id="ovText">Dein Wichtel hat dir einen <b>Steam-Code</b> versteckt 🎁<br>
+            Sammle alle <b>Plätzchen</b> ein, dann kannst du ihn mit dem <b>Passwort von deiner Karte</b> öffnen! Lass dich nicht von den <b>Schneemännern</b> erwischen.
+            Eine <b>Zuckerstange</b> macht dich kurz stark, dann kannst du sie fangen.</p>
+          <p class="small" id="ovHelp">Steuerung: Pfeiltasten / WASD, auf dem Handy wischen oder die Tasten unten.</p>
+          <button id="ovBtn">Spielen</button>
+          <button class="ghost hidden" id="ovPrize">🎁 Code nochmal anzeigen</button>
+        </div>
+      </div>
+    </div>
+    <div id="pad">
+      <button data-dir="left">◀</button><button data-dir="up">▲</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+    </div>
+  </div>
+</main>
+
+<script src="config.js?v=3"></script>
+<script>
+// ---------- Schnee im Hintergrund ----------
+const snow = document.getElementById('snow'), sctx = snow.getContext('2d');
+let flakes = [];
+function resizeSnow() {
+  snow.width = innerWidth; snow.height = innerHeight;
+  flakes = Array.from({ length: Math.min(120, innerWidth / 6) }, () => ({
+    x: Math.random() * snow.width, y: Math.random() * snow.height,
+    r: Math.random() * 2.2 + 0.6, s: Math.random() * 0.6 + 0.3, d: Math.random() * Math.PI * 2
+  }));
+}
+function drawSnow() {
+  sctx.clearRect(0, 0, snow.width, snow.height);
+  sctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (const f of flakes) {
+    f.y += f.s; f.d += 0.01; f.x += Math.sin(f.d) * 0.3;
+    if (f.y > snow.height) { f.y = -5; f.x = Math.random() * snow.width; }
+    sctx.beginPath(); sctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); sctx.fill();
+  }
+  requestAnimationFrame(drawSnow);
+}
+addEventListener('resize', resizeSnow); resizeSnow(); drawSnow();
+
+// ---------- Labyrinth ----------
+// #  Hecke   .  Plätzchen   o  Zuckerstange   -  Tür zum Schneemann-Haus   G  Haus   P  Start
+const MAP = [
+  "###############",
+  "#o.....#.....o#",
+  "#.##.#.#.#.##.#",
+  "#....#...#....#",
+  "#.##.##.##.##.#",
+  "#.............#",
+  "#.##.##-##.##.#",
+  "#....#GGG#....#",
+  "#.##.#####.##.#",
+  "#.............#",
+  "#.##.#.#.#.##.#",
+  "#....#.#.#....#",
+  "###.##.#.##.###",
+  "#.............#",
+  "#.##.#####.##.#",
+  "#o.#...P...#.o#",
+  "##.#.#.#.#.#.##",
+  "#....#...#....#",
+  "#.............#",
+  "###############"
+];
+const COLS = 15, ROWS = 20;
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+const EXIT = { x: 7, y: 5 }, HOME = { x: 7, y: 7 }, START = { x: 7, y: 15 };
+const FRIGHT_TIME = 7;
+
+const game = document.getElementById('game'), ctx = game.getContext('2d');
+const overlay = document.getElementById('overlay');
+const elScore = document.getElementById('score'), elLives = document.getElementById('lives'), elBest = document.getElementById('best');
+
+let grid, pellets, player, enemies, want = null;
+let score = 0, lives = 3, state = 'start', stateT = 0, frightT = 0, combo = 0, time = 0;
+let popups = [];
+let best = 0;
+try { best = +localStorage.getItem('wichtelJagdBest') || 0; } catch {}
+
+function loadLevel() {
+  grid = MAP.map(r => r.split(''));
+  pellets = 0;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (grid[y][x] === 'P') grid[y][x] = ' ';
+    if (grid[y][x] === '.' || grid[y][x] === 'o') pellets++;
+  }
+}
+
+function resetActors() {
+  player = { tx: START.x, ty: START.y, dir: null, p: 0, speed: 6.5, look: 'left' };
+  want = null;
+  frightT = 0; combo = 0;
+  enemies = [
+    { tx: 7, ty: 7, kind: 0, color: '#d23c32', wait: 0.5 },
+    { tx: 6, ty: 7, kind: 1, color: '#3b7dd8', wait: 4 },
+    { tx: 8, ty: 7, kind: 2, color: '#9b59b6', wait: 8 }
+  ].map(e => ({ ...e, dir: null, p: 0, mode: 'house', scared: false }));
+}
+
+function canGo(x, y, dir, who) {
+  const nx = x + DIRS[dir][0], ny = y + DIRS[dir][1];
+  if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) return false;
+  const c = grid[ny][nx];
+  if (c === '#') return false;
+  if (c === '-') return who !== player && (who.mode === 'leave' || who.mode === 'eaten');
+  if (c === 'G') return who !== player && who.mode !== 'chase';
+  return true;
+}
+
+// Kürzester Weg (für Schneemänner, die ins Haus zurück oder heraus müssen)
+function bfsDir(e, t) {
+  const key = (x, y) => y * COLS + x;
+  const prev = new Map([[key(e.tx, e.ty), null]]);
+  const q = [[e.tx, e.ty]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (x === t.x && y === t.y) {
+      let k = key(x, y), first = null;
+      while (prev.get(k)) { const [pk, d] = prev.get(k); first = d; k = pk; }
+      return first;
+    }
+    for (const d in DIRS) {
+      if (!canGo(x, y, d, e)) continue;
+      const nx = x + DIRS[d][0], ny = y + DIRS[d][1], nk = key(nx, ny);
+      if (prev.has(nk)) continue;
+      prev.set(nk, [key(x, y), d]); q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+
+function renderPos(e) {
+  const d = e.dir ? DIRS[e.dir] : [0, 0];
+  return { x: e.tx + d[0] * e.p, y: e.ty + d[1] * e.p };
+}
+
+function flip(e) {
+  if (!e.dir) return;
+  if (e.p > 0) { const d = DIRS[e.dir]; e.tx += d[0]; e.ty += d[1]; e.p = 1 - e.p; }
+  e.dir = OPP[e.dir];
+}
+
+// ---------- Spieler ----------
+function playerDecide() {
+  if (want && canGo(player.tx, player.ty, want, player)) player.dir = want;
+  else if (player.dir && !canGo(player.tx, player.ty, player.dir, player)) player.dir = null;
+  if (player.dir) player.look = player.dir;
+}
+
+function eat(x, y) {
+  const c = grid[y][x];
+  if (c === '.') { grid[y][x] = ' '; score += 10; pellets--; }
+  else if (c === 'o') {
+    grid[y][x] = ' '; score += 50; pellets--;
+    frightT = FRIGHT_TIME; combo = 0;
+    for (const e of enemies) if (e.mode === 'chase') { if (!e.scared) flip(e); e.scared = true; }
+  } else return;
+  updateHud();
+  if (pellets === 0) win();
+}
+
+function updatePlayer(dt) {
+  if (player.dir && want === OPP[player.dir]) { flip(player); player.look = player.dir; }
+  if (player.p === 0) playerDecide();
+  if (!player.dir) return;
+  player.p += player.speed * dt;
+  while (player.p >= 1) {
+    const d = DIRS[player.dir];
+    player.tx += d[0]; player.ty += d[1]; player.p -= 1;
+    eat(player.tx, player.ty);
+    if (state !== 'play') return;
+    playerDecide();
+    if (!player.dir) { player.p = 0; break; }
+  }
+}
+
+// ---------- Schneemänner ----------
+function enemySpeed(e) {
+  if (e.mode === 'eaten') return 11;
+  if (e.scared) return 3.5;
+  if (e.mode === 'leave') return 4;
+  return 5.6;
+}
+
+function enemyDecide(e) {
+  if (e.mode === 'leave' && e.tx === EXIT.x && e.ty === EXIT.y) e.mode = 'chase';
+  if (e.mode === 'eaten' && e.tx === HOME.x && e.ty === HOME.y) e.mode = 'leave';
+  const all = Object.keys(DIRS).filter(k => canGo(e.tx, e.ty, k, e));
+  if (!all.length) { e.dir = null; return; }
+  if (e.mode === 'leave' || e.mode === 'eaten') { e.dir = bfsDir(e, e.mode === 'leave' ? EXIT : HOME) || all[0]; return; }
+  let opts = all.filter(k => k !== OPP[e.dir]);
+  if (!opts.length) opts = all;
+  const rnd = () => opts[Math.random() * opts.length | 0];
+  if (e.scared) { e.dir = rnd(); return; }
+  let target = { x: player.tx, y: player.ty };
+  if (e.kind === 1 && player.dir) { const d = DIRS[player.dir]; target = { x: player.tx + d[0] * 3, y: player.ty + d[1] * 3 }; }
+  const smart = e.kind === 2 ? 0.5 : 0.8;
+  if (Math.random() > smart) { e.dir = rnd(); return; }
+  let bestK = opts[0], bestD = Infinity;
+  for (const k of opts) {
+    const nx = e.tx + DIRS[k][0], ny = e.ty + DIRS[k][1];
+    const dd = (nx - target.x) ** 2 + (ny - target.y) ** 2;
+    if (dd < bestD) { bestD = dd; bestK = k; }
+  }
+  e.dir = bestK;
+}
+
+function updateEnemy(e, dt) {
+  if (e.mode === 'house') { e.wait -= dt; if (e.wait > 0) return; e.mode = 'leave'; }
+  if (!e.dir && e.p === 0) enemyDecide(e);
+  if (!e.dir) return;
+  e.p += enemySpeed(e) * dt;
+  while (e.p >= 1) {
+    const d = DIRS[e.dir];
+    e.tx += d[0]; e.ty += d[1]; e.p -= 1;
+    enemyDecide(e);
+    if (!e.dir) { e.p = 0; break; }
+  }
+}
+
+function checkCollisions() {
+  const pp = renderPos(player);
+  for (const e of enemies) {
+    if (e.mode !== 'chase') continue;
+    const ep = renderPos(e);
+    if (Math.hypot(pp.x - ep.x, pp.y - ep.y) > 0.65) continue;
+    if (e.scared) {
+      e.scared = false; e.mode = 'eaten'; combo++;
+      const pts = 100 * 2 ** combo; score += pts; updateHud();
+      popups.push({ x: ep.x, y: ep.y, text: '+' + pts, t: 0 });
+    } else { die(); return; }
+  }
+}
+
+// ---------- Spielzustand ----------
+function updateHud() {
+  elScore.textContent = '🍪 ' + score;
+  elLives.textContent = '❤️'.repeat(Math.max(0, lives));
+  elBest.textContent = best ? 'Rekord ' + best : '';
+}
+
+let ovAction = startGame;
+function showOverlay(icon, title, text, btn, action) {
+  document.getElementById('ovIcon').textContent = icon;
+  document.getElementById('ovTitle').textContent = title;
+  document.getElementById('ovText').innerHTML = text;
+  document.getElementById('ovHelp').style.display = 'none';
+  document.getElementById('ovPrize').classList.add('hidden');
+  document.getElementById('ovBtn').textContent = btn;
+  ovAction = action;
+  overlay.classList.remove('hidden');
+}
+
+// ---------- Belohnung: Steam-Code mit dem Passwort von der Karte entschlüsseln ----------
+// Im Quelltext steht nur der verschlüsselte Code (config.js), das Passwort steht nirgends auf der Seite.
+const enc = new TextEncoder();
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function unlock(password) {
+  const norm = password.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const base = await crypto.subtle.importKey('raw', enc.encode(norm), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64d(CONFIG.salt), iterations: CONFIG.iterations, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(CONFIG.iv) }, key, b64d(CONFIG.ct));
+  return new TextDecoder().decode(pt);
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function showPrize(head) {
+  if (typeof CONFIG === 'undefined') {
+    showOverlay('🎉🎁🎉', 'Geschafft!', `${head}<br><span class="bad">Hm, da klemmt was (config.js fehlt). Sag deinem Wichtel Bescheid!</span>`, 'Nochmal spielen', startGame);
+    return;
+  }
+  showOverlay('🎉🎁🔒', 'Geschafft!', `${head}<br>Dein Geschenk ist noch verschlossen.<br>Gib das <b>Passwort von deiner Karte</b> ein:
+    <input id="pw" placeholder="XXXX-XXXX" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+    <button id="pwBtn">Geschenk öffnen</button>
+    <div class="msg" id="pwMsg"></div>`, 'Nochmal spielen', startGame);
+  const inp = document.getElementById('pw'), btn = document.getElementById('pwBtn'), msg = document.getElementById('pwMsg');
+  let busy = false;
+  async function go() {
+    if (busy || !inp.value.trim()) return;
+    busy = true; msg.className = 'msg'; msg.textContent = 'Wird ausgepackt …';
+    try { showCode(head, await unlock(inp.value)); }
+    catch {
+      busy = false; msg.className = 'msg bad'; msg.textContent = 'Das Passwort stimmt leider nicht.';
+      inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake');
+    }
+  }
+  btn.onclick = go;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  setTimeout(() => inp.focus(), 50);
+}
+
+function showCode(head, code) {
+  const text = document.getElementById('ovText');
+  document.getElementById('ovIcon').textContent = '🎉🎁🎉';
+  text.innerHTML = `${head}<br>Dein Geschenk: <b>5 € Steam-Guthaben</b>
+    <div class="code">${esc(code)}</div>
+    <button id="copyBtn">Code kopieren</button>
+    <p class="small" style="margin-top:12px">Einlösen: Steam öffnen → oben „Spiele“ → <b>„Einen Steam-Guthaben-Code einlösen“</b><br>oder auf <b>store.steampowered.com/account/redeemwalletcode</b></p>
+    <p>Frohe Weihnachten! 🎄<br><span class="small">– Dein Wichtel</span></p>`;
+  document.getElementById('copyBtn').onclick = async () => {
+    const b = document.getElementById('copyBtn');
+    try { await navigator.clipboard.writeText(code); b.textContent = 'Kopiert ✓'; }
+    catch { b.textContent = 'Bitte manuell abschreiben'; }
+  };
+}
+
+function continueGame() {
+  lives = 3; resetActors();
+  state = 'ready'; stateT = 0;
+  overlay.classList.add('hidden');
+  updateHud();
+}
+
+function saveBest() {
+  if (score > best) { best = score; try { localStorage.setItem('wichtelJagdBest', best); } catch {} }
+  updateHud();
+}
+
+function startGame() {
+  score = 0; lives = 3; popups = [];
+  loadLevel(); resetActors();
+  state = 'ready'; stateT = 0;
+  overlay.classList.add('hidden');
+  updateHud();
+}
+
+function die() { state = 'dying'; stateT = 0; }
+
+function win() {
+  state = 'won'; saveBest();
+  try { localStorage.setItem('wichtelJagdWon', '1'); } catch {}
+  showPrize(`Alle Plätzchen gefuttert! <b>${score}</b> Punkte`);
+}
+
+function step(dt) {
+  stateT += dt;
+  popups = popups.filter(p => (p.t += dt) < 1);
+  if (state === 'ready' && stateT > 1.5) { state = 'play'; stateT = 0; }
+  if (state === 'dying' && stateT > 1.3) {
+    lives--; updateHud();
+    if (lives <= 0) {
+      state = 'over'; saveBest();
+      showOverlay('⛄❄️', 'Erwischt!', `Die Schneemänner waren schneller.<br>Keine Sorge: Die gesammelten Plätzchen bleiben weg, du kannst einfach weitermachen.<br>Noch <b>${pellets}</b> Plätzchen übrig.`, 'Weiterspielen', continueGame);
+    } else { resetActors(); state = 'ready'; stateT = 0; }
+  }
+  if (state !== 'play') return;
+  updatePlayer(dt);
+  if (state !== 'play') return;
+  if (frightT > 0) { frightT -= dt; if (frightT <= 0) { frightT = 0; enemies.forEach(e => e.scared = false); } }
+  for (const e of enemies) updateEnemy(e, dt);
+  checkCollisions();
+}
+
+// ---------- Zeichnen ----------
+let tile = 20, dpr = 1, cssW = 300, cssH = 400;
+const wallCanvas = document.createElement('canvas');
+
+function isWall(x, y) { return x >= 0 && y >= 0 && x < COLS && y < ROWS && MAP[y][x] === '#'; }
+
+function buildWalls() {
+  wallCanvas.width = game.width; wallCanvas.height = game.height;
+  const w = wallCanvas.getContext('2d');
+  w.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const t = tile, ins = t * 0.14;
+  w.fillStyle = '#2c6e47';
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (!isWall(x, y)) continue;
+    const px = x * t, py = y * t;
+    w.beginPath(); w.roundRect(px + ins, py + ins, t - 2 * ins, t - 2 * ins, t * 0.25); w.fill();
+    if (isWall(x + 1, y)) w.fillRect(px + t / 2, py + ins, t, t - 2 * ins);
+    if (isWall(x, y + 1)) w.fillRect(px + ins, py + t / 2, t - 2 * ins, t);
+    if (isWall(x + 1, y) && isWall(x, y + 1) && isWall(x + 1, y + 1)) w.fillRect(px + t / 2, py + t / 2, t, t);
+  }
+  // Schnee auf den Hecken
+  w.fillStyle = 'rgba(255,255,255,0.85)';
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (!isWall(x, y) || isWall(x, y - 1)) continue;
+    const px = x * t, py = y * t;
+    const right = isWall(x + 1, y) && !isWall(x + 1, y - 1);
+    w.beginPath(); w.roundRect(px + ins, py + ins, (right ? t : t - 2 * ins), t * 0.13, t * 0.06); w.fill();
+  }
+  // Tür
+  w.fillStyle = '#f2c6d0';
+  w.fillRect(7 * t, 6 * t + t * 0.42, t, t * 0.16);
+}
+
+function resize() {
+  const r = game.getBoundingClientRect();
+  cssW = r.width; cssH = r.height;
+  dpr = window.devicePixelRatio || 1;
+  game.width = Math.round(cssW * dpr); game.height = Math.round(cssH * dpr);
+  tile = cssW / COLS;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  buildWalls();
+}
+addEventListener('resize', resize);
+
+function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+
+function drawCane(s) {
+  ctx.save(); ctx.rotate(0.3); ctx.lineCap = 'round'; ctx.lineWidth = s * 0.15;
+  const path = () => { ctx.beginPath(); ctx.moveTo(s * 0.1, s * 0.34); ctx.lineTo(s * 0.1, -s * 0.12); ctx.arc(-s * 0.04, -s * 0.12, s * 0.14, 0, Math.PI, true); };
+  ctx.strokeStyle = '#fff'; path(); ctx.stroke();
+  ctx.setLineDash([s * 0.09, s * 0.09]); ctx.strokeStyle = '#d23c32'; path(); ctx.stroke();
+  ctx.restore();
+}
+
+function drawElf(s, dir, moving) {
+  const fx = dir ? DIRS[dir][0] : 0, fy = dir ? DIRS[dir][1] : 0;
+  // Gesicht
+  ctx.fillStyle = '#f6d2a8'; circle(0, s * 0.08, s * 0.33);
+  ctx.fillStyle = 'rgba(230,110,110,0.45)'; circle(-s * 0.2, s * 0.17, s * 0.06); circle(s * 0.2, s * 0.17, s * 0.06);
+  // Augen
+  ctx.fillStyle = '#1b1b1b';
+  circle(-s * 0.11 + fx * s * 0.07, s * 0.05 + fy * s * 0.05, s * 0.045);
+  circle(s * 0.11 + fx * s * 0.07, s * 0.05 + fy * s * 0.05, s * 0.045);
+  // Mund (mampft beim Laufen)
+  const open = moving ? Math.abs(Math.sin(time * 14)) * s * 0.07 : s * 0.015;
+  ctx.fillStyle = '#7a2222';
+  ctx.beginPath(); ctx.ellipse(fx * s * 0.06, s * 0.23, s * 0.08, s * 0.02 + open, 0, 0, Math.PI * 2); ctx.fill();
+  // Mütze
+  const tipX = fx ? -fx * s * 0.34 : s * 0.26, tipY = -s * 0.6;
+  ctx.fillStyle = '#d23c32';
+  ctx.beginPath(); ctx.moveTo(-s * 0.34, -s * 0.08);
+  ctx.quadraticCurveTo(-s * 0.05, -s * 0.5, tipX, tipY);
+  ctx.quadraticCurveTo(s * 0.12, -s * 0.38, s * 0.34, -s * 0.08); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.roundRect(-s * 0.38, -s * 0.15, s * 0.76, s * 0.12, s * 0.06); ctx.fill();
+  circle(tipX, tipY, s * 0.08);
+}
+
+function drawSnowman(e, s) {
+  const fx = e.dir ? DIRS[e.dir][0] : 0, fy = e.dir ? DIRS[e.dir][1] : 0;
+  if (e.mode !== 'eaten') {
+    let body = '#f4f8ff';
+    if (e.scared) body = (frightT < 2 && Math.floor(time * 6) % 2) ? '#ffffff' : '#8fb8ff';
+    ctx.fillStyle = body;
+    circle(0, s * 0.16, s * 0.3);
+    circle(0, -s * 0.19, s * 0.21);
+    // Knöpfe
+    ctx.fillStyle = '#333'; circle(0, s * 0.08, s * 0.03); circle(0, s * 0.22, s * 0.03);
+    // Schal
+    ctx.fillStyle = e.color;
+    ctx.beginPath(); ctx.roundRect(-s * 0.19, -s * 0.05, s * 0.38, s * 0.08, s * 0.04); ctx.fill();
+    ctx.fillRect(s * 0.06, -s * 0.03, s * 0.07, s * 0.16);
+    // Nase
+    ctx.fillStyle = '#f08a24';
+    if (fx) {
+      ctx.beginPath(); ctx.moveTo(fx * s * 0.04, -s * 0.2); ctx.lineTo(fx * s * 0.04, -s * 0.13); ctx.lineTo(fx * s * 0.26, -s * 0.16); ctx.closePath(); ctx.fill();
+    } else circle(0, -s * 0.15 + fy * s * 0.03, s * 0.04);
+  }
+  // Augen
+  ctx.fillStyle = e.mode === 'eaten' ? '#fff' : (e.scared ? '#334' : '#111');
+  const er = e.mode === 'eaten' ? s * 0.06 : s * 0.032;
+  circle(-s * 0.08 + fx * s * 0.05, -s * 0.24 + fy * s * 0.04, er);
+  circle(s * 0.08 + fx * s * 0.05, -s * 0.24 + fy * s * 0.04, er);
+  if (e.mode === 'eaten') {
+    ctx.fillStyle = '#111';
+    circle(-s * 0.08 + fx * s * 0.08, -s * 0.24 + fy * s * 0.06, s * 0.03);
+    circle(s * 0.08 + fx * s * 0.08, -s * 0.24 + fy * s * 0.06, s * 0.03);
+  }
+  // Hut
+  ctx.fillStyle = '#1c1c1c';
+  ctx.fillRect(-s * 0.2, -s * 0.38, s * 0.4, s * 0.05);
+  ctx.fillRect(-s * 0.13, -s * 0.54, s * 0.26, s * 0.17);
+  ctx.fillStyle = e.color; ctx.fillRect(-s * 0.13, -s * 0.42, s * 0.26, s * 0.04);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, cssW, cssH);
+  ctx.drawImage(wallCanvas, 0, 0, cssW, cssH);
+  const t = tile;
+  if (!grid) return;
+  // Plätzchen und Zuckerstangen
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const c = grid[y][x], cx = (x + 0.5) * t, cy = (y + 0.5) * t;
+    if (c === '.') { ctx.fillStyle = '#f3c969'; circle(cx, cy, t * 0.09); }
+    else if (c === 'o') {
+      const k = 1 + Math.sin(time * 5) * 0.08;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); drawCane(t); ctx.restore();
+    }
+  }
+  // Schneemänner
+  for (const e of enemies) {
+    const p = renderPos(e);
+    let bob = e.mode === 'house' ? Math.sin(time * 4 + e.kind) * t * 0.08 : 0;
+    let wob = e.scared ? Math.sin(time * 30) * t * 0.03 : 0;
+    ctx.save(); ctx.translate((p.x + 0.5) * t + wob, (p.y + 0.5) * t + bob); drawSnowman(e, t); ctx.restore();
+  }
+  // Wichtel
+  const pp = renderPos(player);
+  ctx.save(); ctx.translate((pp.x + 0.5) * t, (pp.y + 0.5) * t);
+  if (state === 'dying') { const k = Math.max(0, 1 - stateT / 1.1); ctx.rotate(stateT * 9); ctx.scale(k, k); }
+  drawElf(t, player.look, state === 'play' && !!player.dir);
+  ctx.restore();
+  // Punkte-Popups
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const p of popups) {
+    ctx.globalAlpha = 1 - p.t; ctx.fillStyle = '#e8b04a'; ctx.font = `700 ${t * 0.55}px system-ui, sans-serif`;
+    ctx.fillText(p.text, (p.x + 0.5) * t, (p.y + 0.5 - p.t) * t);
+  }
+  ctx.globalAlpha = 1;
+  if (state === 'ready') {
+    ctx.fillStyle = '#e8b04a'; ctx.font = `800 ${t * 0.8}px system-ui, sans-serif`;
+    ctx.fillText('Bereit?', cssW / 2, 9.5 * t);
+  }
+}
+
+// ---------- Steuerung ----------
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return; // Passwortfeld/Knöpfe normal bedienen
+  if (KEYS[e.key]) { want = KEYS[e.key]; e.preventDefault(); }
+  else if ((e.key === 'Enter' || e.key === ' ') && !overlay.classList.contains('hidden')) { e.preventDefault(); ovAction(); }
+});
+
+let touch = null;
+const wrap = document.getElementById('gameWrap');
+wrap.addEventListener('touchstart', e => { const t = e.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
+wrap.addEventListener('touchmove', e => {
+  if (!touch) return;
+  const t = e.touches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  if (Math.hypot(dx, dy) < 18) return;
+  want = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  touch = { x: t.clientX, y: t.clientY };
+  if (e.cancelable) e.preventDefault();
+}, { passive: false });
+wrap.addEventListener('touchend', () => touch = null);
+
+document.querySelectorAll('#pad button').forEach(b => {
+  b.addEventListener('pointerdown', e => { want = b.dataset.dir; e.preventDefault(); });
+});
+document.getElementById('ovBtn').onclick = () => ovAction();
+document.getElementById('ovPrize').onclick = () => showPrize('Du hast schon gewonnen!');
+try { if (localStorage.getItem('wichtelJagdWon')) document.getElementById('ovPrize').classList.remove('hidden'); } catch {}
+
+// ---------- Start ----------
+loadLevel(); resetActors(); updateHud();
+resize();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  step(dt); draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
