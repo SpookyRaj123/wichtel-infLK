@@ -15,8 +15,14 @@
   #snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
   main { position: relative; z-index: 1; height: 100%; display: flex; align-items: center; justify-content: center; padding: 12px; }
   .col {
-    width: min(420px, 100%, calc((100vh - 170px) * 0.75));
-    width: min(420px, 100%, calc((100dvh - 170px) * 0.75));
+    width: min(420px, 100%, calc((100vh - 220px) * 0.75));
+    width: min(420px, 100%, calc((100dvh - 220px) * 0.75));
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .col {
+      width: min(420px, 100%, calc((100vh - 90px) * 0.75));
+      width: min(420px, 100%, calc((100dvh - 90px) * 0.75));
+    }
   }
   #hud { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; margin-bottom: 8px; font-size: 1rem; }
   #hud .best { font-size: .8rem; color: #b8b0a2; font-weight: 500; }
@@ -60,11 +66,17 @@
     background: #c0392b; color: #fff; cursor: pointer; transition: transform .1s;
   }
   button:active { transform: scale(.96); }
-  #pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  /* Handy-Steuerung: hoch/runter links, links/rechts rechts */
+  #pad { display: flex; justify-content: space-between; gap: 14px; margin-top: 10px; height: 128px; }
+  #pad .grp { display: grid; gap: 8px; width: 42%; }
+  #pad .ud { grid-template-rows: 1fr 1fr; }
+  #pad .lr { grid-template-columns: 1fr 1fr; }
   #pad button {
-    margin: 0; padding: 12px 0; font-size: 1.3rem; background: rgba(255,255,255,0.1);
+    margin: 0; padding: 0; height: 100%; font-size: 1.5rem; background: rgba(255,255,255,0.1);
     border: 1px solid rgba(255,255,255,0.22); touch-action: none;
+    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
   }
+  #pad button.on { background: rgba(232,176,74,0.45); border-color: #e8b04a; transform: scale(.96); }
   @media (hover: hover) and (pointer: fine) { #pad { display: none; } }
 </style>
 </head>
@@ -89,7 +101,8 @@
       </div>
     </div>
     <div id="pad">
-      <button data-dir="left">◀</button><button data-dir="up">▲</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+      <div class="grp ud"><button data-dir="up">▲</button><button data-dir="down">▼</button></div>
+      <div class="grp lr"><button data-dir="left">◀</button><button data-dir="right">▶</button></div>
     </div>
   </div>
 </main>
@@ -257,10 +270,10 @@ function updatePlayer(dt) {
 
 // ---------- Schneemänner ----------
 function enemySpeed(e) {
-  if (e.mode === 'eaten') return 11;
-  if (e.scared) return 3.5;
-  if (e.mode === 'leave') return 4;
-  return 5.6;
+  if (e.mode === 'eaten') return 10;
+  if (e.scared) return 2.8;
+  if (e.mode === 'leave') return 3.5;
+  return 4.3; // Wichtel läuft 6.5
 }
 
 function enemyDecide(e) {
@@ -611,8 +624,11 @@ wrap.addEventListener('touchmove', e => {
 wrap.addEventListener('touchend', () => touch = null);
 
 document.querySelectorAll('#pad button').forEach(b => {
-  b.addEventListener('pointerdown', e => { want = b.dataset.dir; e.preventDefault(); });
+  b.addEventListener('pointerdown', e => { want = b.dataset.dir; b.classList.add('on'); e.preventDefault(); });
+  const off = () => b.classList.remove('on');
+  b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
 });
+document.getElementById('pad').addEventListener('contextmenu', e => e.preventDefault());
 document.getElementById('ovBtn').onclick = () => ovAction();
 document.getElementById('ovPrize').onclick = () => showPrize('Du hast schon gewonnen!');
 try { if (localStorage.getItem('wichtelJagdWon')) document.getElementById('ovPrize').classList.remove('hidden'); } catch {}
